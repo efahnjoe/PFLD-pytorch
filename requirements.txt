@@ -22,6 +22,7 @@ pygments==2.19.2
 rich==14.3.3
 setuptools==70.2.0
 sympy==1.14.0
+tensorboardx==2.6.4
 typing-extensions==4.15.0
 
 --extra-index-url https://download.pytorch.org/whl/rocm7.1

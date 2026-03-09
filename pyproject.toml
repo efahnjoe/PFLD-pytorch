@@ -11,4 +11,5 @@ dependencies = [
     "onnxscript>=0.6.2",
     "onnxsim>=0.6.2",
     "opencv-python-headless>=4.13.0.92",
+    "tensorboardx>=2.6.4",
 ]
