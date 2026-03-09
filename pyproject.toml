@@ -1,10 +1,14 @@
 [project]
-name = "pfld-pytorch"
+name = "pfld-pytorch-rocm"
 version = "0.1.0"
-description = "Add your description here"
+description = "PFLD pytorch Implementation for ROCM"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "numpy>=2.4.3",
+    "onnx>=1.20.1",
+    "onnxruntime>=1.24.3",
+    "onnxscript>=0.6.2",
+    "onnxsim>=0.6.2",
     "opencv-python-headless>=4.13.0.92",
 ]
