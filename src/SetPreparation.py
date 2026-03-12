@@ -1,4 +1,10 @@
-# -*- coding: utf-8 -*-
+"""
+WFLW dataset preparation script.
+
+Processes raw WFLW annotation files, applies augmentations (train only),
+and generates preprocessed images with normalized landmark coordinates.
+"""
+
 import os
 import numpy as np
 import cv2
@@ -13,6 +19,18 @@ debug = False
 
 
 def rotate(angle, center, landmark):
+    """
+    Rotate landmarks around a center point.
+
+    Args:
+        angle: Rotation angle in degrees
+        center: Rotation center (cx, cy)
+        landmark: Landmark points (N, 2)
+
+    Returns:
+        M: 2x3 rotation matrix
+        landmark_: Rotated landmarks
+    """
     rad = angle * np.pi / 180.0
     alpha = np.cos(rad)
     beta = np.sin(rad)
@@ -34,18 +52,34 @@ def rotate(angle, center, landmark):
 
 
 class ImageDate:
+    """
+    Container for a single image and its annotations.
+
+    Handles loading, augmentation, and saving of facial landmark data.
+    """
+
     def __init__(self, line, imgDir, image_size=112):
+        """
+        Args:
+            line: Annotation line from WFLW file (207 fields)
+            imgDir: Directory containing images
+            image_size: Output image size
+
+        Line format (207 fields):
+            0-195:   landmarks (98 points × 2)
+            196-199: bbox coordinates
+            200:     pose (0=normal, 1=large)
+            201:     expression (0=normal, 1=exaggerated)
+            202:     illumination (0=normal, 1=extreme)
+            203:     make-up (0=no, 1=yes)
+            204:     occlusion (0=no, 1=yes)
+            205:     blur (0=clear, 1=blurry)
+            206:     image filename
+        """
         self.image_size = image_size
         line = line.strip().split()
-        # 0-195: landmark 坐标点  196-199: bbox 坐标点;
-        # 200: 姿态(pose)         0->正常姿态(normal pose)          1->大的姿态(large pose)
-        # 201: 表情(expression)   0->正常表情(normal expression)    1->夸张的表情(exaggerate expression)
-        # 202: 照度(illumination) 0->正常照明(normal illumination)  1->极端照明(extreme illumination)
-        # 203: 化妆(make-up)      0->无化妆(no make-up)             1->化妆(make-up)
-        # 204: 遮挡(occlusion)    0->无遮挡(no occlusion)           1->遮挡(occlusion)
-        # 205: 模糊(blur)         0->清晰(clear)                    1->模糊(blur)
-        # 206: 图片名称
         assert len(line) == 207
+
         self.list = line
         self.landmark = np.asarray(
             list(map(float, line[:196])), dtype=np.float32
@@ -67,23 +101,37 @@ class ImageDate:
         self.boxes = []
 
     def load_data(self, is_train, repeat, mirror=None):
+        """
+        Load and augment the image.
+
+        Args:
+            is_train: Whether in training mode (applies augmentations)
+            repeat: Number of augmented samples to generate
+            mirror: Path to file containing landmark mirror indices
+        """
         if mirror is not None:
             with open(mirror, "r") as f:
                 lines = f.readlines()
                 assert len(lines) == 1
                 mirror_idx = lines[0].strip().split(",")
                 mirror_idx = list(map(int, mirror_idx))
+
+        # Compute face bounding box from landmark extent
         xy = np.min(self.landmark, axis=0).astype(np.int32)
         zz = np.max(self.landmark, axis=0).astype(np.int32)
         wh = zz - xy + 1
 
         center = (xy + wh / 2).astype(np.int32)
         img = cv2.imread(self.path)
-        boxsize = int(np.max(wh) * 1.2)
+        boxsize = int(np.max(wh) * 1.2)  # 20% margin around face
+
+        # Compute crop boundaries
         xy = center - boxsize // 2
         x1, y1 = xy
         x2, y2 = xy + boxsize
         height, width, _ = img.shape
+
+        # Compute padding needed if crop extends beyond image boundary
         dx = max(0, -x1)
         dy = max(0, -y1)
         x1 = max(0, x1)
@@ -94,9 +142,11 @@ class ImageDate:
         x2 = min(width, x2)
         y2 = min(height, y2)
 
+        # Crop and pad
         imgT = img[y1:y2, x1:x2]
         if dx > 0 or dy > 0 or edx > 0 or edy > 0:
             imgT = cv2.copyMakeBorder(imgT, dy, edy, dx, edx, cv2.BORDER_CONSTANT, 0)
+
         if imgT.shape[0] == 0 or imgT.shape[1] == 0:
             imgTT = cv2.cvtColor(img, cv2.COLOR_GRAY2BGR)
             for x, y in (self.landmark + 0.5).astype(np.int32):
@@ -104,17 +154,20 @@ class ImageDate:
             cv2.imshow("0", imgTT)
             if cv2.waitKey(0) == 27:
                 exit()
+
         imgT = cv2.resize(imgT, (self.image_size, self.image_size))
-        landmark = (self.landmark - xy) / boxsize
+        landmark = (self.landmark - xy) / boxsize  # Normalize to [0, 1]
         assert (landmark >= 0).all(), str(landmark) + str([dx, dy])
         assert (landmark <= 1).all(), str(landmark) + str([dx, dy])
         self.imgs.append(imgT)
         self.landmarks.append(landmark)
 
         if is_train:
+            # Generate augmented samples
             while len(self.imgs) < repeat:
                 angle = np.random.randint(-30, 30)
                 cx, cy = center
+                # Random center jitter (±10% of box size)
                 cx = cx + int(np.random.randint(-boxsize * 0.1, boxsize * 0.1))
                 cy = cy + int(np.random.randint(-boxsize * 0.1, boxsize * 0.1))
                 M, landmark = rotate(angle, (cx, cy), self.landmark)
@@ -123,16 +176,21 @@ class ImageDate:
                     img, M, (int(img.shape[1] * 1.1), int(img.shape[0] * 1.1))
                 )
 
+                # Random crop size between min landmark span and 1.25× max span
                 wh = np.ptp(landmark, axis=0).astype(np.int32) + 1
                 size = np.random.randint(int(np.min(wh)), np.ceil(np.max(wh) * 1.25))
                 xy = np.asarray((cx - size // 2, cy - size // 2), dtype=np.int32)
                 landmark = (landmark - xy) / size
+
+                # Skip if landmarks fall outside crop
                 if (landmark < 0).any() or (landmark > 1).any():
                     continue
 
                 x1, y1 = xy
                 x2, y2 = xy + size
                 height, width, _ = imgT.shape
+
+                # Compute padding
                 dx = max(0, -x1)
                 dy = max(0, -y1)
                 x1 = max(0, x1)
@@ -151,14 +209,26 @@ class ImageDate:
 
                 imgT = cv2.resize(imgT, (self.image_size, self.image_size))
 
+                # Random horizontal flip
                 if mirror is not None and np.random.choice((True, False)):
                     landmark[:, 0] = 1 - landmark[:, 0]
                     landmark = landmark[mirror_idx]
                     imgT = cv2.flip(imgT, 1)
+
                 self.imgs.append(imgT)
                 self.landmarks.append(landmark)
 
     def save_data(self, path, prefix):
+        """
+        Save augmented images and generate annotation file.
+
+        Args:
+            path: Output directory for images
+            prefix: Filename prefix for saved images
+
+        Returns:
+            List of annotation lines for list.txt
+        """
         attributes = [
             self.pose,
             self.expression,
@@ -169,14 +239,18 @@ class ImageDate:
         ]
         attributes = np.asarray(attributes, dtype=np.int32)
         attributes_str = " ".join(list(map(str, attributes)))
-        labels = []
+
+        # Key points for Euler angle estimation (14 of 98 landmarks)
         TRACKED_POINTS = [33, 38, 50, 46, 60, 64, 68, 72, 55, 59, 76, 82, 85, 16]
+
+        labels = []
         for i, (img, lanmark) in enumerate(zip(self.imgs, self.landmarks)):
             assert lanmark.shape == (98, 2)
             save_path = os.path.join(path, prefix + "_" + str(i) + ".png")
             assert not os.path.exists(save_path), save_path
             cv2.imwrite(save_path, img)
 
+            # Extract keypoints for Euler angle calculation
             euler_angles_landmark = []
             for index in TRACKED_POINTS:
                 euler_angles_landmark.append(lanmark[index])
@@ -196,6 +270,15 @@ class ImageDate:
 
 
 def get_dataset_list(imgDir, outDir, landmarkDir, is_train):
+    """
+    Process all images and generate the dataset list file.
+
+    Args:
+        imgDir: Directory containing raw images
+        outDir: Output directory for processed data
+        landmarkDir: Path to WFLW annotation file
+        is_train: Whether processing training set (applies augmentation)
+    """
     with open(landmarkDir, "r") as f:
         lines = f.readlines()
         labels = []
@@ -205,6 +288,7 @@ def get_dataset_list(imgDir, outDir, landmarkDir, is_train):
 
         if debug:
             lines = lines[:100]
+
         for i, line in enumerate(lines):
             Img = ImageDate(line, imgDir)
             img_name = Img.path
@@ -222,6 +306,7 @@ def get_dataset_list(imgDir, outDir, landmarkDir, is_train):
 
 
 if __name__ == "__main__":
+    # Directory configuration
     ROOT_DIR = Path.cwd()
     DATA_DIR = os.path.join(ROOT_DIR, "data")
     OUT_DIR = os.path.join(ROOT_DIR, "output")
@@ -229,6 +314,7 @@ if __name__ == "__main__":
     IMAGE_DIR = os.path.join(DATA_DIR, "WFLW_images")
     MIRROR_FILE = os.path.join(DATA_DIR, "WFLW_annotations/Mirror98.txt")
 
+    # Process both test and train sets
     landmarkDirs = [
         os.path.join(
             DATA_DIR,
@@ -247,9 +333,8 @@ if __name__ == "__main__":
         if os.path.exists(outDir):
             shutil.rmtree(outDir)
         os.mkdir(outDir)
-        if "list_98pt_rect_attr_test.txt" in landmarkDir:
-            is_train = False
-        else:
-            is_train = True
+        # Determine train/test based on filename
+        is_train = "list_98pt_rect_attr_train.txt" in landmarkDir
         imgs = get_dataset_list(IMAGE_DIR, outDir, landmarkDir, is_train)
+
     print("end")
