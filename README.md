@@ -1,14 +1,14 @@
-# PFLD-pytorch
+# PFLD Pytorch ROCM
 
-Implementation of  PFLD A Practical Facial Landmark Detector by pytorch.
+Implementation of PFLD A Practical Facial Landmark Detector by pytorch-rocm.
 
-#### 1. install requirements
+## Install requirements
 
 ```shell
 uv pip install -r requirements.txt
 ```
 
-#### 2. Datasets
+## Datasets
 
 - **WFLW Dataset Download**
 
@@ -16,42 +16,48 @@ uv pip install -r requirements.txt
 
 1. WFLW Training and Testing images [[Google Drive](https://drive.google.com/file/d/1hzBd48JIdWTJSsATBEB_eFVvPL1bx6UC/view?usp=sharing)] [[Baidu Drive](https://pan.baidu.com/s/1paoOpusuyafHY154lqXYrA)]
 2. WFLW  [Face Annotations](https://wywu.github.io/projects/LAB/support/WFLW_annotations.tar.gz)
-3. Unzip above two packages and put them on `./data/WFLW/`
-4. move `Mirror98.txt` to `WFLW/WFLW_annotations`
+3. Unzip above two packages and put them on `./data/`
 
 ```shell
-$ cd data 
-$ python3 SetPreparation.py
+cd data 
+uv run ./src/SetPreparation.py
 ```
 
-#### 3. training & testing
+## Training & Testing
 
 training :
 
 ```shell
-$ python3 train.py
+uv run ./src/train.py
+
+# or
+
+uv run ./src/train.py --resume ./checkpoint/snapshot/checkpoint_best_nme.pth.tar
 ```
+
 use tensorboard, open a new terminal
+
+```shell
+tensorboard  --logdir=./checkpoint/tensorboard/
 ```
-$ tensorboard  --logdir=./checkpoint/tensorboard/
-```
+
 testing:
 
 ```shell
-$ python3 test.py
+uv run ./src/test.py
 ```
 
-#### 4. results:
+## Results:
 
 ![Results Example](./results/example.png)
 
-#### 5. pytorch -> onnx -> ncnn
+## pytorch -> onnx -> ncnn
 
 **Pytorch -> onnx**
 
-```~shell
-python3 pytorch2onnx.py
-```~
+```shell
+uv run ./src/pytorch2onnx.py
+```
 
 **onnx -> ncnn**
 
@@ -80,9 +86,10 @@ ncnn::Mat out;
 ex.extract("415", out);
 ```
 
-#### 6. reference: 
+## Reference
 
- PFLD: A Practical Facial Landmark Detector https://arxiv.org/pdf/1902.10859.pdf
+PFLD: A Practical Facial Landmark Detector https://arxiv.org/pdf/1902.10859.pdf
+
+PFLD-Pytorch: https://github.com/polarisZhao/PFLD-pytorch
 
 Tensorflow Implementation: https://github.com/guoqiangqi/PFLD
-
