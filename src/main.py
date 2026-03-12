@@ -1,5 +1,5 @@
 def main():
-    print("Hello from pfld-pytorch!")
+    print("Hello from pfld-pytorch-rocm!")
 
 
 if __name__ == "__main__":
