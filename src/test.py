@@ -9,7 +9,7 @@ import time
 import cv2
 import numpy as np
 from matplotlib import pyplot as plt
-from scipy.integrate import simps
+from scipy.integrate import simpson
 
 import torch
 from torchvision import transforms
@@ -57,7 +57,7 @@ def compute_auc(errors, failureThreshold, step=0.0001, showCurve=True):
     xAxis = list(np.arange(0., failureThreshold + step, step))
     ced = [float(np.count_nonzero([errors <= x])) / nErrors for x in xAxis]
 
-    AUC = simps(ced, x=xAxis) / failureThreshold
+    AUC = simpson(ced, x=xAxis) / failureThreshold
     failureRate = 1. - ced[-1]
 
     if showCurve:
@@ -140,9 +140,9 @@ def parse_args():
     parser.add_argument('--model_path',
                         default="./checkpoint/snapshot/checkpoint.pth.tar",
                         type=str)
-    parser.add_argument('--test_dataset',
-                        default='./data/test_data/list.txt',
-                        type=str)
+    parser.add_argument(
+        "--test_dataset", default="./output/test_data/list.txt", type=str
+    )
     parser.add_argument('--show_image', default=False, type=bool)
     args = parser.parse_args()
     return args
